@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>✨ AI Browser Automator</title>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+        }
+
+        .container {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: #1e1e1e;
+            border-radius: 12px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+            width: 400px;
+            max-height: 500px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            z-index: 9999;
+            transition: all 0.3s ease;
+        }
+
+        .container.minimized {
+            max-height: 50px;
+        }
+
+        .container.minimized .status-bar,
+        .container.minimized .output-area,
+        .container.minimized .input-area {
+            display: none;
+        }
+
+        .header {
+            background: linear-gradient(135deg, #007acc, #0056b3);
+            color: white;
+            padding: 12px 15px;
+            border-bottom: 2px solid #007acc;
+            cursor: move;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .header-title {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .header h1 {
+            font-size: 16px;
+            margin: 0;
+        }
+
+        .header p {
+            display: none;
+        }
+
+        .minimize-btn {
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            color: white;
+            width: 24px;
+            height: 24px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 16px;
+            line-height: 1;
+            transition: background 0.2s;
+        }
+
+        .minimize-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .status-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 8px 15px;
+            background: #2d2d2d;
+            border-bottom: 1px solid #444;
+            font-size: 10px;
+            color: #ffaa00;
+        }
+
+        .status-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .help-btn {
+            background: #007acc;
+            color: white;
+            border: none;
+            padding: 5px 15px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 11px;
+            transition: background 0.3s;
+        }
+
+        .help-btn:hover {
+            background: #005a9e;
+        }
+
+        .output-area {
+            flex: 1;
+            overflow-y: auto;
+            padding: 10px;
+            font-family: 'Consolas', 'Courier New', monospace;
+            font-size: 11px;
+            line-height: 1.5;
+            color: #d4d4d4;
+            max-height: 300px;
+        }
+
+        .output-area::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .output-area::-webkit-scrollbar-track {
+            background: #2d2d2d;
+        }
+
+        .output-area::-webkit-scrollbar-thumb {
+            background: #555;
+            border-radius: 4px;
+        }
+
+        .message {
+            margin-bottom: 8px;
+            animation: fadeIn 0.3s;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(-5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .message.user { color: #dcdcaa; }
+        .message.success { color: #4ec9b0; }
+        .message.error { color: #f48771; }
+        .message.info { color: #569cd6; }
+        .message.warning { color: #ffaa00; }
+        .message.ai { color: #c586c0; }
+
+        .input-area {
+            display: flex;
+            gap: 8px;
+            padding: 10px;
+            background: #2d2d2d;
+            border-top: 1px solid #444;
+        }
+
+        .input-label {
+            display: none;
+        }
+
+        .input-box {
+            flex: 1;
+            padding: 8px 10px;
+            background: #3c3c3c;
+            border: 1px solid #555;
+            border-radius: 6px;
+            color: white;
+            font-size: 12px;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            outline: none;
+            transition: border-color 0.3s;
+        }
+
+        .input-box:focus {
+            border-color: #007acc;
+        }
+
+        .send-btn {
+            background: linear-gradient(135deg, #007acc, #0056b3);
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 6px;
+            font-size: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+
+        .send-btn:hover {
+            background: linear-gradient(135deg, #0056b3, #003d7a);
+        }
+
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.8);
+            justify-content: center;
+            align-items: center;
+            z-index: 1000;
+        }
+
+        .modal-content {
+            background: #2d2d2d;
+            padding: 30px;
+            border-radius: 12px;
+            max-width: 600px;
+            max-height: 80vh;
+            overflow-y: auto;
+            color: white;
+        }
+
+        .modal-close {
+            float: right;
+            font-size: 24px;
+            cursor: pointer;
+            color: #ccc;
+        }
+
+        .modal-close:hover {
+            color: white;
+        }
+    </style>
+</head>
+<body>
+    <div class="container" id="container">
+        <div class="header" id="header">
+            <div class="header-title">
+                <h1>✨ AI Browser</h1>
+            </div>
+            <button class="minimize-btn" onclick="toggleMinimize()">−</button>
+        </div>
+
+        <div class="status-bar">
+            <div class="status-item">
+                <span id="browser-status">🔴 Browser: Not Started</span>
+                <span>|</span>
+                <span id="vision-status">Vision: OFF</span>
+            </div>
+            <button class="help-btn" onclick="showHelp()">❓ Help</button>
+        </div>
+
+        <div class="output-area" id="output">
+            <div class="message info">🚀 Welcome to AI Browser Automator!</div>
+            <div class="message info">Type your commands below to control the browser with AI.</div>
+        </div>
+
+        <div class="input-area">
+            <input type="text" id="commandInput" class="input-box" placeholder="Type command... (e.g., go to youtube.com)" autofocus>
+            <button class="send-btn" onclick="sendCommand()">▶</button>
+        </div>
+    </div>
+
+    <div class="modal" id="helpModal">
+        <div class="modal-content">
+            <span class="modal-close" onclick="closeHelp()">&times;</span>
+            <h2>📚 Command Guide</h2>
+            <br>
+            <h3>🌐 Navigation</h3>
+            <p>• go to [url]<br>• open [url]<br>• go back / forward<br>• refresh page</p>
+            <br>
+            <h3>🖱️ Interaction</h3>
+            <p>• click [element]<br>• type [text] in [element]<br>• find [element]</p>
+            <br>
+            <h3>👁️ AI Vision</h3>
+            <p>• vision mode on/off<br>• what do you see?<br>• analyze this page<br>• extract text / read screen<br>• understand this page</p>
+            <br>
+            <h3>🎯 Multi-Step Automation</h3>
+            <p>• play [video] on youtube<br>• search for [topic]<br>• AI plans complete workflows!</p>
+            <br>
+            <h3>📊 Data Extraction</h3>
+            <p>• extract all links<br>• extract table data<br>• extract images<br>• get all page text</p>
+            <br>
+            <h3>📸 Utilities</h3>
+            <p>• take a screenshot<br>• scroll up/down<br>• get current url<br>• get page title</p>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        const output = document.getElementById('output');
+        const input = document.getElementById('commandInput');
+
+        // Draggable functionality
+        let isDragging = false;
+        let currentX;
+        let currentY;
+        let initialX;
+        let initialY;
+
+        const container = document.getElementById('container');
+        const header = document.getElementById('header');
+
+        header.addEventListener('mousedown', dragStart);
+        document.addEventListener('mousemove', drag);
+        document.addEventListener('mouseup', dragEnd);
+
+        function dragStart(e) {
+            if (e.target.classList.contains('minimize-btn')) return;
+
+            initialX = e.clientX - container.offsetLeft;
+            initialY = e.clientY - container.offsetTop;
+            isDragging = true;
+        }
+
+        function drag(e) {
+            if (!isDragging) return;
+
+            e.preventDefault();
+            currentX = e.clientX - initialX;
+            currentY = e.clientY - initialY;
+
+            container.style.left = currentX + 'px';
+            container.style.bottom = 'auto';
+            container.style.top = currentY + 'px';
+        }
+
+        function dragEnd() {
+            isDragging = false;
+        }
+
+        function toggleMinimize() {
+            container.classList.toggle('minimized');
+            const btn = document.querySelector('.minimize-btn');
+            btn.textContent = container.classList.contains('minimized') ? '+' : '−';
+        }
+
+        socket.on('connect', () => {
+            addMessage('Connected to server ✓', 'success');
+        });
+
+        socket.on('message', (data) => {
+            addMessage(data.text, data.type);
+        });
+
+        socket.on('status', (data) => {
+            const browserStatus = document.getElementById('browser-status');
+            const visionStatus = document.getElementById('vision-status');
+
+            browserStatus.textContent = data.browser ? '🟢 Browser: Running' : '🔴 Browser: Not Started';
+            visionStatus.textContent = 'Vision: ' + (data.vision ? 'ON' : 'OFF');
+        });
+
+        function addMessage(text, type = '') {
+            const div = document.createElement('div');
+            div.className = 'message ' + type;
+            div.textContent = text;
+            output.appendChild(div);
+            output.scrollTop = output.scrollHeight;
+        }
+
+        function sendCommand() {
+            const command = input.value.trim();
+            if (!command) return;
+
+            socket.emit('command', { command: command });
+            input.value = '';
+        }
+
+        input.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendCommand();
+            }
+        });
+
+        function showHelp() {
+            document.getElementById('helpModal').style.display = 'flex';
+        }
+
+        function closeHelp() {
+            document.getElementById('helpModal').style.display = 'none';
+        }
+
+        // Close modal when clicking outside
+        window.onclick = function(event) {
+            const modal = document.getElementById('helpModal');
+            if (event.target == modal) {
+                modal.style.display = 'none';
+            }
+        }
+    </script>
+</body>
+</html>
